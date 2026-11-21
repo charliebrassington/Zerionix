@@ -1,9 +1,9 @@
 ﻿using Microsoft.CodeAnalysis.Operations;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Logging;
 using Zerionix.Domain.ParserResults;
 using Zerionix.Entrypoint;
+using Zerionix.GlobalStore.GlobalSemanticManager;
 using Zerionix.GlobalStore.Interfaces;
 using Zerionix.GlobalStore.ManagerGlobalStore;
 using Zerionix.Parser;
@@ -11,13 +11,11 @@ using Zerionix.Parser.BlockOperationParsers;
 using Zerionix.Parser.BlockParsers;
 using Zerionix.Parser.ConditionParsers;
 using Zerionix.Parser.ConditionParsers.BinaryOperationEvaluationParser;
-using Zerionix.Parser.ConverterParsers;
 using Zerionix.Parser.EntrypointParser;
 using Zerionix.Parser.HelperParsers;
 using Zerionix.Parser.Interfaces;
 using Zerionix.Parser.Interfaces.BlockOperationParserInterfaces;
 using Zerionix.Parser.Interfaces.ConditionParserInterfaces;
-using Zerionix.Parser.Interfaces.ConverterParserInterfaces;
 using Zerionix.Parser.Interfaces.EntrypointParser;
 using Zerionix.Parser.Interfaces.HelperParserInterfaces;
 using Zerionix.Parser.Interfaces.OperationParserInterfaces;
@@ -62,6 +60,7 @@ services.AddTransient<IConditionEvaluatorParser, ConditionEvaluatorParser>();
 
 services.AddTransient<IOperationParser<ISimpleAssignmentOperation, SimpleAssignmentResult>, SimpleAssignmentParser>();
 services.AddTransient<IMethodGlobalStoreManager, MethodGlobalStoreManager>();
+services.AddSingleton<IMethodSemanticStoreManager, MethodSemanticStoreManager>();
 
 services.AddTransient<IBlockOperationParser, VariableValueParser>();
 services.AddTransient<IBlockOperationParser, ExpressionVariableValueParser>();

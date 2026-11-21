@@ -4,50 +4,58 @@ using System;
 using System.Collections.Generic;
 using System.Text;
 using Zerionix.Domain.Models;
+using Zerionix.GlobalStore.Interfaces;
 using Zerionix.Parser.Interfaces.EntrypointParser;
 
 namespace Zerionix.Parser.EntrypointParser
 {
     public class EntrypointDiscoveryParser : IEntrypointDiscoveryParser
     {
-        public List<MethodDeclarationSyntax> GetEntryPoints(List<MethodSemantic> methodSemantics)
+        private readonly IMethodSemanticStoreManager _methodSemanticStoreManager;
+
+        public EntrypointDiscoveryParser(IMethodSemanticStoreManager methodSemanticStoreManager)
         {
-            var allMethods = methodSemantics
-                .SelectMany(ms => ms.MethodDeclarationList)
-                .ToList();
+            _methodSemanticStoreManager = methodSemanticStoreManager;
+        }
 
-            var calledMethods = new HashSet<IMethodSymbol>(
-                SymbolEqualityComparer.Default);
+        public List<MethodDeclarationSyntax> GetEntryPoints()
+        {
+            var allMethods = _methodSemanticStoreManager.GetAllMethodDeclarations();
 
-            foreach (var methodSemantic in methodSemantics)
+            var calledMethods = new HashSet<IMethodSymbol>(SymbolEqualityComparer.Default);
+
+            foreach (var methodSemantic in _methodSemanticStoreManager.MethodSemantics)
             {
                 var semanticModel = methodSemantic.SemanticTreeModel;
 
                 if (semanticModel is null)
                     continue;
 
-                foreach (var method in methodSemantic.MethodDeclarationList)
-                {
-                    foreach (var invocation in method.DescendantNodes().OfType<InvocationExpressionSyntax>())
-                    {
-                        var symbol = semanticModel
-                            .GetSymbolInfo(invocation)
-                            .Symbol as IMethodSymbol;
+                ParseMethodSemantic(methodSemantic, semanticModel, calledMethods);
+            }
 
-                        if (symbol is not null)
-                        {
-                            calledMethods.Add(symbol.OriginalDefinition);
-                        }
+            return allMethods.Where(method => IsMethodEntrypoint(method, calledMethods)).ToList();
+        }
+
+        private void ParseMethodSemantic(MethodSemantic methodSemantic, SemanticModel semanticModel, HashSet<IMethodSymbol> calledMethods)
+        {
+            foreach (var method in methodSemantic.MethodDeclarationList)
+            {
+                foreach (var invocation in method.DescendantNodes().OfType<InvocationExpressionSyntax>())
+                {
+                    var symbol = semanticModel.GetSymbolInfo(invocation).Symbol as IMethodSymbol;
+
+                    if (symbol is not null)
+                    {
+                        calledMethods.Add(symbol.OriginalDefinition);
                     }
                 }
             }
-
-            return allMethods.Where(method => IsMethodEntrypoint(method, methodSemantics, calledMethods)).ToList();
         }
 
-        private bool IsMethodEntrypoint(MethodDeclarationSyntax method, List<MethodSemantic> methodSemantics, HashSet<IMethodSymbol> calledMethods)
+        private bool IsMethodEntrypoint(MethodDeclarationSyntax method, HashSet<IMethodSymbol> calledMethods)
         {
-            var semanticModel = methodSemantics.First(ms => ms.MethodDeclarationList.Contains(method)).SemanticTreeModel;
+            var semanticModel = _methodSemanticStoreManager.GetSemanticModelFromMethod(method);
 
             if (semanticModel is null)
                 return false;

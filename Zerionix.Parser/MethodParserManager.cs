@@ -13,83 +13,87 @@ namespace Zerionix.Parser
         private readonly IMethodParser _methodParser;
         private readonly IMethodGlobalStoreManager _methodGlobalStoreManager;
         private readonly IEntrypointDiscoveryParser _entrypointDiscoveryParser;
+        private readonly IMethodSemanticStoreManager _methodSemanticStoreManager;
 
         public MethodParserManager(
             IMethodParser methodParser, 
             IMethodGlobalStoreManager methodGlobalStoreManager,
-            IEntrypointDiscoveryParser entrypointDiscoveryParser)
+            IEntrypointDiscoveryParser entrypointDiscoveryParser,
+            IMethodSemanticStoreManager methodSemanticStoreManager)
         {
             _methodParser = methodParser;
             _methodGlobalStoreManager = methodGlobalStoreManager;
             _entrypointDiscoveryParser = entrypointDiscoveryParser;
+            _methodSemanticStoreManager = methodSemanticStoreManager;
         }
 
-        public List<MethodGlobalStore> HandleMethodParsing(List<MethodSemantic> methodSemanticList)
+        public List<MethodGlobalStore> HandleMethodParsing()
         {
             var methodGlobalStoreList = new List<MethodGlobalStore>();
 
-            var entrypointMethods = _entrypointDiscoveryParser.GetEntryPoints(methodSemanticList);
+            var entrypointMethods = _entrypointDiscoveryParser.GetEntryPoints();
 
             foreach (var method in entrypointMethods)
             {
-                HandleMethodCallParsing(method, methodSemanticList, methodGlobalStoreList);
+                HandleMethodCallParsing(method, methodGlobalStoreList);
             }
 
             return methodGlobalStoreList;
         }
 
-        private void HandleMethodCallParsing(
-            MethodDeclarationSyntax target,
-            List<MethodSemantic> methodSemanticList,
-            List<MethodGlobalStore> methodGlobalStoreList,
-            MethodGlobalStore? targetMethodGlobalStore = null)
+        private void HandleMethodCallParsing(MethodDeclarationSyntax target, List<MethodGlobalStore> methodGlobalStoreList, MethodGlobalStore? targetMethodGlobalStore = null)
         {
             var methodGlobalStore = targetMethodGlobalStore ?? new MethodGlobalStore();
 
-            var semanticModel = methodSemanticList
-                .Where(m => m.MethodDeclarationList.Contains(target))
-                .Select(m => m.SemanticTreeModel)
-                .FirstOrDefault();
+            var semanticModel = _methodSemanticStoreManager.GetSemanticModelFromMethod(target);
 
             if (semanticModel == null)
                 return;
 
             _methodParser.ParseMethod(target, semanticModel, methodGlobalStore);
 
+            if (methodGlobalStore.MethodState == MethodParsingState.WaitingForMethodCall)
+            {
+                HandleNestedMethodCallParsing(methodGlobalStore, methodGlobalStoreList);
+
+                _methodParser.ParseMethod(target, semanticModel, methodGlobalStore);
+            }
+
             if (methodGlobalStore.MethodState == MethodParsingState.Completed)
             {
                 methodGlobalStoreList.Add(methodGlobalStore);
+            }
+        }
+
+        private void HandleNestedMethodCallParsing(MethodGlobalStore methodGlobalStore, List<MethodGlobalStore> methodGlobalStoreList)
+        {
+            if (methodGlobalStore.CurrentMethodCall == null)
+            {
                 return;
             }
 
-            if (methodGlobalStore.MethodState == MethodParsingState.WaitingForMethodCall && methodGlobalStore.CurrentMethodCall != null)
+            var methodCallSymbol = _methodSemanticStoreManager.GetMethodDeclarationFromMethodSymbol(methodGlobalStore.CurrentMethodCall.MethodSymbol);
+
+            if (methodCallSymbol == null)
             {
-                var methodCallSymbol = methodSemanticList
-                    .SelectMany(m => m.MethodDeclarationList)
-                    .FirstOrDefault(methodDelclaration => methodGlobalStore.CurrentMethodCall.MethodSymbol.DeclaringSyntaxReferences.Any(r => r.GetSyntax() == methodDelclaration));
-
-                if (methodCallSymbol != null)
-                {
-                    var methodGlobalStoreNested = new MethodGlobalStore();
-
-                    MethodArgumentConverter.AddArgumentsToMethodStore(methodGlobalStoreNested, methodGlobalStore.CurrentMethodCall.ArgumentList);
-                   
-                    HandleMethodCallParsing(methodCallSymbol, methodSemanticList, methodGlobalStoreList, methodGlobalStoreNested);
-
-                    MethodReturnConverter.AddReturnValuesToMethodStore(methodGlobalStore, methodGlobalStoreNested.ReturnValues);
-
-                    if (methodGlobalStore.CurrentMethodCall.Return.ObjectName != null)
-                    {
-                        var symbolicValues = _methodGlobalStoreManager.FetchObjectSymbolicValues(methodGlobalStoreNested.SymbolicValueList, methodGlobalStore.CurrentMethodCall.Return.ObjectName);
-                        methodGlobalStore.SymbolicValueList.AddRange(symbolicValues);
-                    }
-                    
-                    methodGlobalStore.MethodState = MethodParsingState.Continue;
-                }
-
-                _methodParser.ParseMethod(target, semanticModel, methodGlobalStore);
-                methodGlobalStoreList.Add(methodGlobalStore);
+                return;
             }
+
+            var methodGlobalStoreNested = new MethodGlobalStore();
+
+            MethodArgumentConverter.AddArgumentsToMethodStore(methodGlobalStoreNested, methodGlobalStore.CurrentMethodCall.ArgumentList);
+
+            HandleMethodCallParsing(methodCallSymbol, methodGlobalStoreList, methodGlobalStoreNested);
+
+            MethodReturnConverter.AddReturnValuesToMethodStore(methodGlobalStore, methodGlobalStoreNested.ReturnValues);
+
+            if (methodGlobalStore.CurrentMethodCall.Return.ObjectName != null)
+            {
+                var symbolicValues = _methodGlobalStoreManager.FetchObjectSymbolicValues(methodGlobalStoreNested.SymbolicValueList, methodGlobalStore.CurrentMethodCall.Return.ObjectName);
+                methodGlobalStore.SymbolicValueList.AddRange(symbolicValues);
+            }
+
+            methodGlobalStore.MethodState = MethodParsingState.Continue;
         }
     }
 }

@@ -9,6 +9,6 @@ namespace Zerionix.Parser.Interfaces
 {
     public interface IMethodParserManager
     {
-        List<MethodGlobalStore> HandleMethodParsing(List<MethodSemantic> methodSemanticList);
+        List<MethodGlobalStore> HandleMethodParsing();
     }
 }

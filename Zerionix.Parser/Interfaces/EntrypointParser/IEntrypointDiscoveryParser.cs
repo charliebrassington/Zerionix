@@ -8,6 +8,6 @@ namespace Zerionix.Parser.Interfaces.EntrypointParser
 {
     public interface IEntrypointDiscoveryParser
     {
-        List<MethodDeclarationSyntax> GetEntryPoints(List<MethodSemantic> methodSemantics);
+        List<MethodDeclarationSyntax> GetEntryPoints();
     }
 }
