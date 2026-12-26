@@ -1,4 +1,5 @@
 # Zerionix
+(Rebranded to Logicverix https://github.com/Logicverix/)
 Zerionix is a Roslyn semantic static analysis engine build for .NET comparing logic of the code to business/domain rules.
 This is currently a work in progress and has a simple proof of concept and is not currently production ready.
 
